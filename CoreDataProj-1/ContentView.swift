@@ -4,83 +4,85 @@
 //
 //  Created by Praveen V on 23/06/26.
 //
-
 import SwiftUI
 import CoreData
 
-struct ContentView: View {
+struct NoteListView: View {
     @Environment(\.managedObjectContext) private var viewContext
 
     @FetchRequest(
-        sortDescriptors: [NSSortDescriptor(keyPath: \Item.timestamp, ascending: true)],
-        animation: .default)
-    private var items: FetchedResults<Item>
+        sortDescriptors: [NSSortDescriptor(keyPath: \Note.createdAt, ascending: false)],
+        animation: .default
+    )
+    private var notes: FetchedResults<Note>
+
+    @State private var showingAddNote = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp!, formatter: itemFormatter)")
-                    } label: {
-                        Text(item.timestamp!, formatter: itemFormatter)
+                ForEach(notes) { note in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(note.title ?? "Untitled")
+                            .font(.headline)
+                        Text("\(note.id)" ?? "")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        if let date = note.createdAt {
+                            Text(date, style: .date)
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
                     }
                 }
-                .onDelete(perform: deleteItems)
+                .onDelete(perform: deleteNotes)
             }
+            .navigationTitle("Notes")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
+                    Button {
+                        showingAddNote = true
+                    } label: {
+                        Label("Add Note", systemImage: "plus")
                     }
                 }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    EditButton()
+                }
             }
-            Text("Select an item")
+            .sheet(isPresented: $showingAddNote) {
+                AddNoteView()
+                    .environment(\.managedObjectContext, viewContext)
+            }
+            .overlay {
+                if notes.isEmpty {
+                    ContentUnavailableView(
+                        "No Notes Yet",
+                        systemImage: "note.text",
+                        description: Text("Tap + to add your first note.")
+                    )
+                }
+            }
         }
     }
 
-    private func addItem() {
+    private func deleteNotes(offsets: IndexSet) {
         withAnimation {
-            let newItem = Item(context: viewContext)
-            newItem.timestamp = Date()
-
-            do {
-                try viewContext.save()
-            } catch {
-                // Replace this implementation with code to handle the error appropriately.
-                // fatalError() causes the application to generate a crash log and terminate. You should not use this function in a shipping application, although it may be useful during development.
-                let nsError = error as NSError
-                fatalError("Unresolved error \(nsError), \(nsError.userInfo)")
-            }
+            offsets.map { notes[$0] }.forEach(viewContext.delete)
+            saveContext()
         }
     }
 
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            offsets.map { items[$0] }.forEach(viewContext.delete)
-
-            do {
-                try viewContext.save()
-            } catch {
-                // Replace this implementation with code to handle the error appropriately.
-                // fatalError() causes the application to generate a crash log and terminate. You should not use this function in a shipping application, although it may be useful during development.
-                let nsError = error as NSError
-                fatalError("Unresolved error \(nsError), \(nsError.userInfo)")
-            }
+    private func saveContext() {
+        do {
+            try viewContext.save()
+        } catch {
+            print("Error saving context: \(error)")
         }
     }
 }
 
-private let itemFormatter: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.dateStyle = .short
-    formatter.timeStyle = .medium
-    return formatter
-}()
-
 #Preview {
-    ContentView().environment(\.managedObjectContext, PersistenceController.preview.container.viewContext)
+    NoteListView().environment(\.managedObjectContext, PersistenceController.preview.container.viewContext)
 }
